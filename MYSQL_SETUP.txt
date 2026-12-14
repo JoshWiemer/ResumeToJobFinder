@@ -1,0 +1,328 @@
+MYSQL DATABASE SETUP
+Resume-to-Job Finder
+===================
+
+Follow these instructions once for a fresh local installation.
+
+Requirements:
+- MySQL Server 8.0
+- MySQL Workbench
+- An administrator account for your local MySQL server
+
+This version of the application uses MySQL on the same computer
+as the Python application.
+
+IMPORTANT:
+- Copy only the SQL blocks into MySQL Workbench.
+- Do not execute this entire text document as an SQL script.
+- No separate mysql_schema.sql file is required.
+- These commands do not delete existing tables or records.
+- CREATE TABLE IF NOT EXISTS does not repair or update an existing
+  table with an incompatible structure.
+
+
+1. START MYSQL AND OPEN WORKBENCH
+--------------------------------
+
+Start MySQL Server.
+
+Open MySQL Workbench and open your local database connection.
+
+Sign in using a MySQL administrator account that can create databases,
+create tables, create users, and grant permissions.
+
+Open a new SQL query tab.
+
+
+2. CREATE THE DATABASE AND TABLES
+--------------------------------
+
+Copy the following SQL into the query tab and execute the entire block.
+
+Create postings before posting_skills because posting_skills references
+the postings table.
+
+
+CREATE DATABASE IF NOT EXISTS resume_job_matcher
+    CHARACTER SET utf8mb4
+    COLLATE utf8mb4_unicode_ci;
+
+USE resume_job_matcher;
+
+CREATE TABLE IF NOT EXISTS postings (
+    source VARCHAR(20) NOT NULL,
+    source_job_id VARCHAR(64) NOT NULL,
+    title TEXT NOT NULL,
+    company_name TEXT NOT NULL,
+    url TEXT NOT NULL,
+    category TEXT NOT NULL,
+    description LONGTEXT NOT NULL,
+    location TEXT NOT NULL,
+    publication_date DATETIME NOT NULL,
+    job_level TEXT NOT NULL,
+    job_type TEXT NOT NULL,
+    salary TEXT NOT NULL,
+    active TINYINT(1) NOT NULL DEFAULT 1,
+    availability VARCHAR(20) NOT NULL,
+    last_seen_run CHAR(32) NOT NULL,
+    last_seen_at DATETIME(6) NOT NULL,
+    status_checked_at DATETIME(6) DEFAULT NULL,
+
+    PRIMARY KEY (source, source_job_id),
+    KEY active_source (active, source)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS posting_skills (
+    source VARCHAR(20) NOT NULL,
+    source_job_id VARCHAR(64) NOT NULL,
+    skill VARCHAR(100) NOT NULL,
+
+    PRIMARY KEY (source, source_job_id, skill),
+
+    CONSTRAINT posting_skills_ibfk_1
+        FOREIGN KEY (source, source_job_id)
+        REFERENCES postings (source, source_job_id)
+        ON DELETE CASCADE
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE IF NOT EXISTS source_sync_status (
+    source VARCHAR(20) NOT NULL,
+    last_successful_sync DATETIME(6) NOT NULL,
+    received_count INT UNSIGNED NOT NULL,
+    prepared_count INT UNSIGNED NOT NULL,
+    active_count INT UNSIGNED NOT NULL,
+
+    PRIMARY KEY (source)
+) ENGINE=InnoDB
+  DEFAULT CHARSET=utf8mb4
+  COLLATE=utf8mb4_unicode_ci;
+
+
+Check Workbench's Action Output for errors before continuing.
+
+
+3. VERIFY THE TABLES
+-------------------
+
+Execute:
+
+
+USE resume_job_matcher;
+
+SHOW TABLES;
+
+SELECT 'postings' AS table_name, COUNT(*) AS row_count
+FROM postings
+
+UNION ALL
+
+SELECT 'posting_skills', COUNT(*)
+FROM posting_skills
+
+UNION ALL
+
+SELECT 'source_sync_status', COUNT(*)
+FROM source_sync_status;
+
+
+The following tables must exist:
+- postings
+- posting_skills
+- source_sync_status
+
+For a fresh installation, all three tables should contain zero rows.
+
+If the database was already populated, existing rows remain.
+
+The legacy jobs, job_keywords, and sync_status tables are not needed
+by the supplied job_repository.py and job_reader.py. These setup
+commands do not modify or delete those legacy tables.
+
+
+4. CREATE A LOCAL APPLICATION ACCOUNT
+------------------------------------
+
+While connected as the administrator, execute the following SQL.
+
+Replace REPLACE_WITH_YOUR_OWN_STRONG_PASSWORD with a password you choose.
+Do not use the placeholder literally.
+
+
+CREATE USER 'job_matcher'@'localhost'
+    IDENTIFIED BY 'REPLACE_WITH_YOUR_OWN_STRONG_PASSWORD';
+
+GRANT SELECT, INSERT, UPDATE, DELETE
+    ON resume_job_matcher.*
+    TO 'job_matcher'@'localhost';
+
+SHOW GRANTS FOR 'job_matcher'@'localhost';
+
+
+This account can read and modify application records without receiving
+permission to create or drop tables.
+
+If job_matcher@localhost already exists, do not blindly rerun CREATE USER.
+Use its known password or intentionally manage the existing account.
+
+Keep the real password out of the repository, README, screenshots,
+and committed configuration files.
+
+
+5. CONFIGURE WINDOWS ENVIRONMENT VARIABLES
+-----------------------------------------
+
+Save the application account's credentials as persistent Windows
+user environment variables:
+
+1. Open the Start menu.
+2. Search for:
+       Edit environment variables for your account
+3. Under User variables, click New.
+4. Add:
+
+       Variable name:  JOB_DB_USER
+       Variable value: job_matcher
+
+5. Add:
+
+       Variable name:  JOB_DB_PASSWORD
+       Variable value: the password chosen in step 4
+
+6. Enter values without surrounding quotation marks.
+7. Save the changes.
+8. Fully close and reopen PowerShell.
+9. If launching through VS Code, fully restart VS Code as well.
+
+The supplied Python files use these defaults:
+
+       JOB_DB_HOST = 127.0.0.1
+       JOB_DB_PORT = 3306
+       JOB_DB_NAME = resume_job_matcher
+
+You do not need to create these three optional variables unless your
+local installation uses different settings.
+
+If they are already configured, check that their values match the
+intended database.
+
+Environment variables are not an encrypted credential vault.
+
+
+6. VERIFY THE ENVIRONMENT VARIABLES
+----------------------------------
+
+In a newly opened PowerShell window, run:
+
+
+"JOB_DB_USER configured: " + (-not [string]::IsNullOrWhiteSpace($env:JOB_DB_USER))
+
+"JOB_DB_PASSWORD configured: " + (-not [string]::IsNullOrWhiteSpace($env:JOB_DB_PASSWORD))
+
+
+Both checks should display True.
+
+These commands do not print your password.
+
+If either displays False, check the variable names and values.
+Restart the terminal application or editor. If necessary, sign out
+of Windows and sign back in.
+
+
+7. INSTALL DEPENDENCIES AND DOWNLOAD JOBS
+---------------------------------------
+
+Open PowerShell in the project directory.
+
+For example, replace this path with your actual project location:
+
+
+cd "C:\path\to\ResumeToJobFinder"
+
+
+Install the required Python packages:
+
+
+python -m pip install -r requirements.txt
+
+
+The project uses a blank English spaCy model. No separate spaCy
+language-model download is required.
+
+Populate the database:
+
+
+python sync_jobs.py
+
+
+Wait for synchronization to finish and review the output for errors.
+
+The table-creation commands do not insert jobs. A successful
+synchronization is required before stored jobs can be matched.
+
+
+8. CHECK THE STORED JOBS
+-----------------------
+
+In MySQL Workbench, execute:
+
+
+USE resume_job_matcher;
+
+SELECT
+    source,
+    COUNT(*) AS total_stored,
+    SUM(active = 1) AS active_for_matching
+FROM postings
+GROUP BY source;
+
+SELECT *
+FROM source_sync_status;
+
+
+The desktop application reads postings where active = 1.
+
+The refresh-status table records successful provider updates.
+If synchronization fails, inspect the terminal output.
+
+
+9. START THE DESKTOP APPLICATION
+-------------------------------
+
+From PowerShell in the project directory, run:
+
+
+python desktop_app.py
+
+
+Select a text-based PDF resume and review the returned matches.
+
+Keep MySQL Server running while the application accesses the database.
+
+
+10. LATER USE
+-------------
+
+The database, tables, account, and persistent environment variables
+normally only need to be configured once.
+
+To refresh stored jobs:
+
+
+python sync_jobs.py
+
+
+To open the application:
+
+
+python desktop_app.py
+
+
+Do not recreate or reset the tables for a normal refresh.
+
+If using Windows Task Scheduler, configure it to run synchronization
+under the Windows account where the environment variables were saved.
+Test the scheduled task separately.
