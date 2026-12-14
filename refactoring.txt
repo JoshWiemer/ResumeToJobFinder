@@ -1,0 +1,122 @@
+Refactoring Report
+==================
+
+Chosen SOLID Principles
+-----------------------
+1. Dependency Inversion Principle (DIP)
+2. Open/Closed Principle (OCP)
+
+
+1. Dependency Inversion Principle (DIP)
+---------------------------------------
+Why It Was Chosen:
+In Project 1, high-level orchestration modules were tightly coupled to
+low-level concrete implementations:
+- MatchingService.search() in src/matching_service.py directly called
+  load_job_snapshot() (MySQL) and process_resume() (pypdf).
+- src/sync_jobs.py directly imported remotive_client, jobicy_client,
+  and job_repository (MySQL).
+
+Because of this coupling, unit testing MatchingService or the sync
+workflow without a live MySQL server or live HTTP APIs was impossible
+without monkeypatching module globals.
+
+How It Was Implemented:
+Abstract base classes (ISkillExtractor, IResumeReader, IJobReader,
+IJobRepository, and IJobSource) were introduced in src/interfaces.py.
+High-level services now accept these abstractions via constructor
+injection, while low-level modules (MySQLJobReader, MySQLJobRepository,
+PdfResumeReader, SkillExtractor, RemotiveSource, JobicySource) implement
+them.
+
+Before (src/matching_service.py):
+
+    class MatchingService:
+        def __init__(self, skill_extractor: SkillExtractor) -> None:
+            self.skill_extractor = skill_extractor
+
+        def search(self, resume_path: str | Path) -> SearchResult:
+            resume_skills = process_resume(resume_path, self.skill_extractor)
+            snapshot = load_job_snapshot()  # Hardcoded MySQL call
+            matches = rank_jobs(
+                resume_skills=resume_skills,
+                jobs=snapshot.jobs,
+                limit=5,
+            )
+            return SearchResult(...)
+
+After (src/matching_service.py):
+
+    class MatchingService:
+        def __init__(
+            self,
+            skill_extractor: ISkillExtractor,
+            job_reader: IJobReader | None = None,
+            resume_reader: IResumeReader | None = None,
+        ) -> None:
+            self.skill_extractor = skill_extractor
+            self.job_reader = job_reader or MySQLJobReader()
+            self.resume_reader = resume_reader or PdfResumeReader()
+
+        def search(self, resume_path: str | Path, limit: int = 5) -> SearchResult:
+            resume_skills = process_resume(
+                resume_path, self.skill_extractor, self.resume_reader
+            )
+            snapshot = self.job_reader.load_snapshot()  # Injected abstraction
+            matches = rank_jobs(
+                resume_skills=resume_skills,
+                jobs=snapshot.jobs,
+                limit=limit,
+            )
+            return SearchResult(...)
+
+
+2. Open/Closed Principle (OCP)
+------------------------------
+Why It Was Chosen:
+In Project 1, adding a new job board required modifying conditional
+branches in src/job_processing.py (if source == "remotive": ... elif
+source == "jobicy": ...), src/sync_jobs.py (if source == "remotive" else
+jobicy_client), src/job_repository.py, and src/desktop_app.py. Every
+new provider risked breaking existing, tested source logic.
+
+How It Was Implemented:
+Provider-specific validation and normalization were moved into
+JobNormalizer subclasses (RemotiveNormalizer, JobicyNormalizer) in
+src/job_processing.py, and provider fetching was unified under
+IJobSource (RemotiveSource, JobicySource). JobSyncService in
+src/sync_jobs.py now iterates over any Sequence[IJobSource], making the
+pipeline open for new job boards without modifying existing sync or
+normalization code.
+
+Before (src/sync_jobs.py):
+
+    for source in ("remotive", "jobicy"):
+        client = remotive_client if source == "remotive" else jobicy_client
+        raw_jobs = client.fetch_jobs()
+        jobs = prepare_all(source, raw_jobs, extractor)
+        if source == "jobicy":
+            statuses = jobicy_client.fetch_statuses(...)
+        save_source(source, jobs, len(raw_jobs), statuses)
+
+After (src/sync_jobs.py):
+
+    class JobSyncService:
+        def __init__(
+            self,
+            sources: Sequence[IJobSource],
+            repository: IJobRepository,
+            skill_extractor: ISkillExtractor,
+        ) -> None:
+            self.sources = list(sources)
+            self.repository = repository
+            self.skill_extractor = skill_extractor
+
+        def sync_source(self, source: IJobSource) -> int:
+            existing_ids = self.repository.existing_job_ids(source.source_name)
+            raw_jobs = source.fetch_raw_jobs()
+            jobs = self.prepare_all(source, raw_jobs)
+            statuses = source.fetch_statuses(existing_ids, jobs)
+            return self.repository.save_source(
+                source.source_name, jobs, len(raw_jobs), statuses
+            )
