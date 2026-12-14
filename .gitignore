@@ -1,0 +1,81 @@
+# ==================== PYTHON ====================
+
+# Python bytecode and cache directories
+__pycache__/
+pycache/
+*.py[cod]
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Test and coverage output
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Python packaging and build output
+build/
+dist/
+*.egg-info/
+
+
+# ==================== SECRETS ====================
+
+# Local key files
+.key*
+key.txt
+*.pem
+*.key
+
+# Environment files containing local configuration or credentials
+.env
+.env.*
+
+# Allow a sanitized example configuration file
+!.env.example
+
+
+# ==================== PRIVATE LOCAL DATA ====================
+
+# Keep real resumes and extracted personal data in these folders
+local_resumes/
+local_data/
+private/
+
+# Local logs
+*.log
+
+
+# ==================== OPERATING SYSTEM ====================
+
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+
+# ==================== EDITORS ====================
+
+.idea/
+.vscode/
+
+# Temporary editor files
+*.swp
+*.swo
+*~
+
+
+# ==================== DATABASE BACKUPS & ARCHIVES ====================
+
+# Store local database dumps and backups in these folders
+database_backups/
+backups/
+
+# Workbench model backups
+*.mwb.bak
+
+# Submission archives
+*.zip

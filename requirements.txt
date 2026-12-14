@@ -1,0 +1,7 @@
+requests>=2.31,<3
+mysql-connector-python>=8.0,<10
+pypdf>=3.0,<6
+spacy>=3.7,<4
+ttkbootstrap==2.2.7
+pytest>=8.0,<9
+pytest-cov>=5.0,<7
