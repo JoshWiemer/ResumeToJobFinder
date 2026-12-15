@@ -1,0 +1,78 @@
+X Server Setup Guide (Running the GUI from Docker)
+==================================================
+
+Who Needs This Guide?
+---------------------
+- Local Python users (python src/desktop_app.py): You do NOT need an
+  X server. Windows, macOS, and desktop Linux already display Tkinter
+  windows natively.
+- Docker CLI/Test users (sync_jobs.py and pytest): You do NOT need an
+  X server.
+- Docker GUI users (running src/desktop_app.py inside a Docker
+  container): A Linux Docker container is headless by default, so you
+  need an X11 display server on your host machine to render the Tkinter
+  window.
+
+
+Windows Setup (VcXsrv)
+----------------------
+1. Download and install VcXsrv (Windows X Server).
+2. Open XLaunch from the Start menu:
+   - Display settings: select "Multiple windows", click Next.
+   - Client startup: select "Start no client", click Next.
+   - Extra settings: check "Disable access control" (required so the
+     Docker container can connect), click Next, then Finish.
+3. Run the GUI from the Docker container in PowerShell:
+
+   docker run --rm `
+     -e DISPLAY=host.docker.internal:0.0 `
+     -e JOB_DB_HOST=host.docker.internal `
+     -e JOB_DB_PORT=3306 `
+     -e JOB_DB_NAME=resume_job_matcher `
+     -e JOB_DB_USER=$env:JOB_DB_USER `
+     -e JOB_DB_PASSWORD=$env:JOB_DB_PASSWORD `
+     -v "${HOME}\Documents:/resumes" `
+     yourusername/resume-job-finder:latest `
+     python src/desktop_app.py
+
+   If Windows Defender Firewall prompts for VcXsrv, allow access on
+   private/public networks as appropriate for your machine.
+
+
+macOS Setup (XQuartz)
+---------------------
+1. Install XQuartz (brew install --cask xquartz) and launch it.
+2. In XQuartz -> Settings -> Security, check "Allow connections from
+   network clients", then restart XQuartz.
+3. Allow local connections and run the container:
+
+   xhost +localhost
+   docker run --rm \
+     -e DISPLAY=host.docker.internal:0 \
+     -e JOB_DB_HOST=host.docker.internal \
+     -e JOB_DB_PORT=3306 \
+     -e JOB_DB_NAME=resume_job_matcher \
+     -e JOB_DB_USER="$JOB_DB_USER" \
+     -e JOB_DB_PASSWORD="$JOB_DB_PASSWORD" \
+     -v "$HOME/Documents:/resumes" \
+     yourusername/resume-job-finder:latest \
+     python src/desktop_app.py
+
+
+Linux Setup (X11)
+-----------------
+1. Allow local Docker containers to access your X display:
+   xhost +local:docker
+2. Run the container sharing the X11 socket and host network:
+
+   docker run --rm --network host \
+     -e DISPLAY="$DISPLAY" \
+     -v /tmp/.X11-unix:/tmp/.X11-unix \
+     -e JOB_DB_HOST=127.0.0.1 \
+     -e JOB_DB_PORT=3306 \
+     -e JOB_DB_NAME=resume_job_matcher \
+     -e JOB_DB_USER="$JOB_DB_USER" \
+     -e JOB_DB_PASSWORD="$JOB_DB_PASSWORD" \
+     -v "$HOME/Documents:/resumes" \
+     yourusername/resume-job-finder:latest \
+     python src/desktop_app.py
